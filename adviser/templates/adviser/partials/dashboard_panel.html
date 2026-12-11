@@ -1,0 +1,125 @@
+<div id="dashboard-panel"
+     hx-get="{% url 'dashboard' %}?timeframe={{ timeframe }}"
+     hx-trigger="every 60s"
+     hx-target="#dashboard-panel"
+     hx-swap="outerHTML">
+  {% if error %}
+    <div role="alert" class="mb-6 rounded-xl border border-rose-800 bg-rose-950/50 p-4 text-rose-200">
+      <strong>Market data unavailable.</strong> {{ error }}
+    </div>
+  {% endif %}
+
+  {% if analysis %}
+  <div class="mb-6 grid gap-4 md:grid-cols-3">
+    <article class="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+      <p class="text-sm text-slate-400">Mark price</p>
+      <p class="mt-2 text-2xl font-semibold">${{ analysis.mark_price|floatformat:2 }}</p>
+      <p class="mt-1 text-sm {% if analysis.change_24h is not None and analysis.change_24h >= 0 %}text-emerald-400{% else %}text-rose-400{% endif %}">
+        {% if analysis.change_24h is not None %}{{ analysis.change_24h|floatformat:2 }}% 24h{% else %}24h change unavailable{% endif %}
+      </p>
+    </article>
+    <article class="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+      <p class="text-sm text-slate-400">Funding rate</p>
+      <p class="mt-2 text-2xl font-semibold {% if analysis.funding_rate >= 0 %}text-emerald-400{% else %}text-rose-400{% endif %}">
+        {{ analysis.funding_rate_percent|floatformat:4 }}%
+      </p>
+      {% if analysis.funding_warning %}<p class="mt-1 text-sm text-amber-300">{{ analysis.funding_warning }}</p>
+      {% else %}<p class="mt-1 text-sm text-slate-500">Not at the configured crowding threshold</p>{% endif %}
+    </article>
+    <article class="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+      <p class="text-sm text-slate-400">Indicators · {{ timeframe }}</p>
+      <p class="mt-2 text-sm">RSI (14): <strong>{{ analysis.rsi|floatformat:1 }}</strong></p>
+      <p class="mt-1 text-sm">EMA (20 / 50): <strong>${{ analysis.ema_20|floatformat:2 }} / ${{ analysis.ema_50|floatformat:2 }}</strong></p>
+      <p class="mt-1 text-sm">ATR (14): <strong>${{ analysis.atr|floatformat:2 }}</strong></p>
+    </article>
+  </div>
+
+  <section class="mb-6 rounded-2xl border border-slate-800 bg-slate-900 p-5 md:p-6">
+    <div class="mb-5 flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <p class="text-sm text-slate-400">Adviser signal</p>
+        <h2 class="mt-1 text-2xl font-bold">Current setup</h2>
+      </div>
+      <div class="flex gap-2" aria-label="Select timeframe">
+        {% for option in timeframes %}
+        <a href="?timeframe={{ option }}"
+           hx-get="{% url 'dashboard' %}?timeframe={{ option }}"
+           hx-target="#dashboard-panel" hx-swap="outerHTML"
+           class="rounded-lg px-4 py-2 text-sm font-semibold {% if timeframe == option %}bg-cyan-400 text-slate-950{% else %}bg-slate-800 text-slate-300 hover:bg-slate-700{% endif %}">
+          {{ option }}
+        </a>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="grid gap-6 lg:grid-cols-[1fr_2fr]">
+      <div>
+        <span class="inline-flex rounded-full px-4 py-2 text-sm font-bold tracking-wide
+          {% if analysis.signal_type == 'LONG' %}bg-emerald-400/15 text-emerald-300
+          {% elif analysis.signal_type == 'SHORT' %}bg-rose-400/15 text-rose-300
+          {% else %}bg-amber-400/15 text-amber-300{% endif %}">
+          {{ analysis.signal_type }}
+        </span>
+        <p class="mt-4 max-w-md text-sm leading-6 text-slate-300">{{ analysis.notes }}</p>
+      </div>
+      <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div class="rounded-xl bg-slate-800/70 p-4">
+          <p class="text-xs text-slate-400">Entry</p><p class="mt-2 font-semibold">{% if analysis.entry_price %}${{ analysis.entry_price|floatformat:2 }}{% else %}—{% endif %}</p>
+        </div>
+        <div class="rounded-xl bg-slate-800/70 p-4">
+          <p class="text-xs text-slate-400">Stop-loss</p><p class="mt-2 font-semibold">{% if analysis.stop_loss %}${{ analysis.stop_loss|floatformat:2 }}{% else %}—{% endif %}</p>
+        </div>
+        <div class="rounded-xl bg-slate-800/70 p-4">
+          <p class="text-xs text-slate-400">Take-profit</p><p class="mt-2 font-semibold">{% if analysis.take_profit %}${{ analysis.take_profit|floatformat:2 }}{% else %}—{% endif %}</p>
+        </div>
+        <div class="rounded-xl bg-slate-800/70 p-4">
+          <p class="text-xs text-slate-400">Max leverage*</p><p class="mt-2 font-semibold">{% if analysis.max_leverage %}{{ analysis.max_leverage }}x{% else %}—{% endif %}</p>
+        </div>
+      </div>
+    </div>
+    <form method="post" action="{% url 'save_signal' %}" class="mt-6">
+      {% csrf_token %}
+      <input type="hidden" name="timeframe" value="{{ timeframe }}">
+      <button type="submit"
+              hx-post="{% url 'save_signal' %}"
+              hx-target="#dashboard-panel" hx-swap="outerHTML"
+              class="rounded-lg bg-cyan-400 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-cyan-300">
+        Save Signal to Log
+      </button>
+      <p class="mt-2 text-xs text-slate-500">*Volatility heuristic capped at 10x; not personalized position sizing.</p>
+    </form>
+  </section>
+  {% endif %}
+
+  <section class="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+    <div class="mb-4 flex items-center justify-between">
+      <h2 class="text-lg font-bold">Recent signal log</h2><span class="text-xs text-slate-500">Last 10 entries</span>
+    </div>
+    {% if signals %}
+    <div class="overflow-x-auto">
+      <table class="w-full min-w-[640px] text-left text-sm">
+        <thead class="border-b border-slate-800 text-xs uppercase text-slate-500">
+          <tr><th class="py-3 pr-4">Time (UTC)</th><th class="py-3 pr-4">Frame</th><th class="py-3 pr-4">Signal</th><th class="py-3 pr-4">Entry</th><th class="py-3 pr-4">Stop</th><th class="py-3">Target</th></tr>
+        </thead>
+        <tbody class="divide-y divide-slate-800">
+          {% for item in signals %}
+          <tr>
+            <td class="py-3 pr-4 text-slate-400">{{ item.timestamp|date:"Y-m-d H:i" }}</td>
+            <td class="py-3 pr-4">{{ item.timeframe }}</td>
+            <td class="py-3 pr-4 font-semibold {% if item.signal_type == 'LONG' %}text-emerald-300{% elif item.signal_type == 'SHORT' %}text-rose-300{% else %}text-amber-300{% endif %}">{{ item.signal_type }}</td>
+            <td class="py-3 pr-4">{% if item.entry_price %}${{ item.entry_price|floatformat:2 }}{% else %}—{% endif %}</td>
+            <td class="py-3 pr-4">{% if item.stop_loss %}${{ item.stop_loss|floatformat:2 }}{% else %}—{% endif %}</td>
+            <td class="py-3">{% if item.take_profit %}${{ item.take_profit|floatformat:2 }}{% else %}—{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      <p class="py-5 text-sm text-slate-500">No signals saved yet.</p>
+    {% endif %}
+  </section>
+
+  <aside class="mt-8 rounded-xl border border-amber-700/70 bg-amber-950/40 p-4 text-sm leading-6 text-amber-100">
+    <strong>Financial disclaimer:</strong> This dashboard is for educational and informational purposes only. Signals and levels are automated estimates, not financial advice or a guarantee of results. Futures and leverage involve substantial risk, including loss of your entire position. Verify all data and manage risk independently.
+  </aside>
+</div>
